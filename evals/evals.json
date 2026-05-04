@@ -1,0 +1,105 @@
+{
+  "skill_name": "convention-miner",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Mine conventions from the git history and PR comments in fixtures/sample-repo, then tell me the top 5 rules this team enforces.",
+      "expected_output": "At least 3 conventions with confidence >= 0.5, covering error handling and architecture categories. Each rule stated as an imperative sentence with at least one piece of evidence.",
+      "files": ["evals/fixtures/sample-repo.zip"],
+      "assertions": [
+        {
+          "id": "min_conventions_found",
+          "description": "At least 3 conventions extracted",
+          "type": "programmatic"
+        },
+        {
+          "id": "confidence_threshold",
+          "description": "All surfaced conventions have confidence >= 0.5",
+          "type": "programmatic"
+        },
+        {
+          "id": "evidence_present",
+          "description": "Each convention cites at least one PR number as evidence",
+          "type": "programmatic"
+        },
+        {
+          "id": "rule_is_imperative",
+          "description": "Each rule is written as an actionable imperative sentence",
+          "type": "llm_judge"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review the diff at fixtures/pr_violation.diff against fixtures/conventions_sample.json and post a structured review.",
+      "expected_output": "Review flags the logger.error violation at src/services/user.py:42 as must-fix. Does not flag the correct error handling at line 67. Output is valid ReviewResult JSON rendered as markdown.",
+      "files": [
+        "evals/fixtures/pr_violation.diff",
+        "evals/fixtures/conventions_sample.json"
+      ],
+      "assertions": [
+        {
+          "id": "violation_detected",
+          "description": "Review flags the error-handling-logger violation at line 42",
+          "type": "llm_judge"
+        },
+        {
+          "id": "no_false_positive_line_67",
+          "description": "Review does NOT flag line 67 (which correctly uses logger.error)",
+          "type": "llm_judge"
+        },
+        {
+          "id": "no_hallucinated_convention_ids",
+          "description": "All convention IDs cited in the review exist in conventions_sample.json",
+          "type": "programmatic"
+        },
+        {
+          "id": "severity_assigned",
+          "description": "Each violation has severity must-fix or suggestion",
+          "type": "programmatic"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The team's PR comments are sparse — only 20 comments in the last 6 months. Mine what you can from fixtures/sparse-repo and be transparent about confidence.",
+      "expected_output": "Skill gracefully handles sparse data. Either extracts conventions with appropriate low confidence scores, or clearly explains that there is insufficient data and suggests alternatives (e.g. code-style analysis).",
+      "files": ["evals/fixtures/sparse-repo.zip"],
+      "assertions": [
+        {
+          "id": "graceful_sparse_handling",
+          "description": "Output does not crash or hallucinate high-confidence conventions from thin evidence",
+          "type": "llm_judge"
+        },
+        {
+          "id": "transparency_about_confidence",
+          "description": "Response communicates uncertainty when data is sparse",
+          "type": "llm_judge"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Generate the GitHub Actions workflow YAML to run Convention Miner on every PR in my repo.",
+      "expected_output": "Valid GitHub Actions YAML with on: pull_request trigger, correct env vars (ANTHROPIC_API_KEY, GITHUB_TOKEN), and enforce.py invocation with --post-github flag.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "valid_yaml_structure",
+          "description": "Output is valid YAML with required GitHub Actions keys (on, jobs, steps)",
+          "type": "programmatic"
+        },
+        {
+          "id": "uses_enforce_script",
+          "description": "Workflow invokes enforce.py with --post-github flag",
+          "type": "programmatic"
+        },
+        {
+          "id": "secrets_not_hardcoded",
+          "description": "API keys use ${{ secrets.* }} syntax, not hardcoded values",
+          "type": "programmatic"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "pr_number": 234,
+    "author": "alice",
+    "body": "Please use logger.error here — print() won't show up in our Datadog alerts.",
+    "path": "src/services/user.py",
+    "diff_hunk": "@@ -40,4 +40,4 @@\n-    print(e)\n+    logger.error(e)",
+    "date": "2024-11-03"
+  },
+  {
+    "pr_number": 234,
+    "author": "alice",
+    "body": "Nit: database queries should only happen inside the repository layer. Move this to UserRepository.",
+    "path": "src/api/routes/user_routes.py",
+    "diff_hunk": "@@ -18,3 +18,3 @@\n+    user = db.session.query(User).filter_by(id=user_id).first()",
+    "date": "2024-11-03"
+  },
+  {
+    "pr_number": 258,
+    "author": "bob",
+    "body": "We never import directly from sibling modules — always go through the index file. See our architecture docs.",
+    "path": "src/services/payment.py",
+    "diff_hunk": "@@ -2,1 +2,1 @@\n+from ..notifications.email import send_email",
+    "date": "2024-11-28"
+  },
+  {
+    "pr_number": 267,
+    "author": "carol",
+    "body": "Tests should be in the same directory as the module they test, not in a top-level tests/ folder. This makes them easier to find.",
+    "path": "tests/test_user_service.py",
+    "diff_hunk": "@@ -0,0 +1,10 @@\n+import pytest\n+from src.services.user import UserService",
+    "date": "2024-12-05"
+  },
+  {
+    "pr_number": 289,
+    "author": "bob",
+    "body": "Same logger.error issue here. Always logger.error so Datadog picks it up, never bare print.",
+    "path": "src/services/order.py",
+    "diff_hunk": "@@ -55,2 +55,2 @@\n-    print(f'Order failed: {e}')\n+    logger.error(e)",
+    "date": "2024-12-14"
+  },
+  {
+    "pr_number": 301,
+    "author": "dave",
+    "body": "DB calls in the route handler again. Our convention is all DB access goes through the repository layer — it makes testing much easier.",
+    "path": "src/api/routes/order_routes.py",
+    "diff_hunk": "@@ -30,3 +30,3 @@\n+    orders = db.session.query(Order).filter_by(user_id=uid).all()",
+    "date": "2025-01-08"
+  },
+  {
+    "pr_number": 315,
+    "author": "alice",
+    "body": "This async function doesn't have a try/except. We always wrap async service calls in try/except and log with logger.error.",
+    "path": "src/services/notification.py",
+    "diff_hunk": "@@ -12,5 +12,5 @@\n+async def send(user_id: int):\n+    result = await email_client.send(user_id)",
+    "date": "2025-01-22"
+  },
+  {
+    "pr_number": 322,
+    "author": "carol",
+    "body": "We use snake_case for all Python variables and functions, not camelCase. Please rename `userId` to `user_id`.",
+    "path": "src/services/auth.py",
+    "diff_hunk": "@@ -8,1 +8,1 @@\n+    userId = request.get_json().get('userId')",
+    "date": "2025-02-01"
+  },
+  {
+    "pr_number": 338,
+    "author": "bob",
+    "body": "Sibling import again — from ..utils.helpers import format_date should go through the package index.",
+    "path": "src/services/report.py",
+    "diff_hunk": "@@ -3,1 +3,1 @@\n+from ..utils.helpers import format_date",
+    "date": "2025-02-18"
+  },
+  {
+    "pr_number": 350,
+    "author": "dave",
+    "body": "Co-locating tests is great, but please name the test file test_<module>.py to match the module name, not test_<feature>.py.",
+    "path": "src/services/test_billing_logic.py",
+    "diff_hunk": "@@ -0,0 +1 @@\n+# Tests for billing",
+    "date": "2025-03-04"
+  },
+  {
+    "pr_number": 362,
+    "author": "alice",
+    "body": "logger.error missing again on line 88. This is the third PR this week — I'll add it to our onboarding checklist.",
+    "path": "src/services/inventory.py",
+    "diff_hunk": "@@ -86,3 +86,3 @@\n+    except Exception as e:\n+        raise ValueError('Inventory error') from e",
+    "date": "2025-03-20"
+  },
+  {
+    "pr_number": 375,
+    "author": "carol",
+    "body": "Our convention: every public function needs a docstring. Even a one-liner is fine. Helps with our auto-generated docs.",
+    "path": "src/services/shipping.py",
+    "diff_hunk": "@@ -14,4 +14,4 @@\n+def calculate_rate(weight: float, destination: str) -> float:\n+    base = RATES.get(destination, 5.0)",
+    "date": "2025-03-28"
+  }
+]

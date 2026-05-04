@@ -1,0 +1,224 @@
+# Convention Miner — GitHub Actions templates
+# Copy the relevant workflow into .github/workflows/ in your repo.
+
+# ============================================================
+# 1. ENFORCE — runs on every PR, posts review comment
+# ============================================================
+# File: .github/workflows/convention-review.yml
+
+name: Convention review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  convention-review:
+    name: Review against team conventions
+    runs-on: ubuntu-latest
+    # Only run if conventions.json exists in the repo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history needed for diff
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install anthropic PyGithub gitpython pydantic rich typer
+
+      - name: Generate PR diff
+        run: |
+          git diff origin/${{ github.base_ref }}...HEAD > pr.diff
+          echo "Diff lines: $(wc -l < pr.diff)"
+
+      - name: Check conventions.json exists
+        id: check_conventions
+        run: |
+          if [ -f conventions.json ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "Found conventions.json ($(jq '.stats.conventions_found' conventions.json) conventions)"
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "conventions.json not found — skipping review. Run mine.py first."
+          fi
+
+      - name: Run Convention Miner enforce
+        if: steps.check_conventions.outputs.exists == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/enforce.py \
+            --diff pr.diff \
+            --conventions conventions.json \
+            --post-github \
+            --pr ${{ github.event.pull_request.number }} \
+            --repo ${{ github.repository }} \
+            --out review.md
+        # Exit code 2 = must-fix violations found (non-blocking by default)
+        # To make violations block merge, remove the "|| true" below
+        continue-on-error: true
+
+      - name: Upload review artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: convention-review
+          path: review.md
+          if-no-files-found: ignore
+
+
+---
+# ============================================================
+# 2. MINE — refreshes conventions.json weekly, opens a PR
+# ============================================================
+# File: .github/workflows/convention-mine.yml
+
+name: Refresh conventions
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # Every Monday at 03:00 UTC
+  workflow_dispatch:        # Allow manual trigger from GitHub UI
+
+jobs:
+  mine-conventions:
+    name: Mine team conventions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install anthropic PyGithub gitpython pydantic rich typer
+
+      - name: Run Convention Miner mine
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/mine.py \
+            --repo ${{ github.repository }} \
+            --github \
+            --since 180d \
+            --out conventions.json \
+            --min-confidence 0.5
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet conventions.json; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "No convention changes detected"
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "Conventions updated:"
+            git diff --stat conventions.json
+          fi
+
+      - name: Open PR with updated conventions
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DATE=$(date +%Y-%m-%d)
+          BRANCH="convention-miner/update-$DATE"
+
+          git config user.name  "convention-miner[bot]"
+          git config user.email "convention-miner[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add conventions.json
+          git commit -m "chore: update team conventions [$DATE]"
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --title "chore: update team conventions [$DATE]" \
+            --body "$(python scripts/mine.py --dry-run-summary conventions.json)" \
+            --base main \
+            --head "$BRANCH" \
+            --label "convention-miner"
+
+
+---
+# ============================================================
+# 3. BOOTSTRAP — one-time setup to create initial conventions.json
+# ============================================================
+# Run manually from GitHub Actions UI (workflow_dispatch only)
+# File: .github/workflows/convention-bootstrap.yml
+
+name: Bootstrap conventions (run once)
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Lookback period (e.g. 365d, 18m)"
+        required: true
+        default: "365d"
+      min_confidence:
+        description: "Minimum confidence threshold (0.0–1.0)"
+        required: true
+        default: "0.4"
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+
+      - run: pip install anthropic PyGithub gitpython pydantic rich typer
+
+      - name: Mine conventions
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/mine.py \
+            --repo ${{ github.repository }} \
+            --github \
+            --since ${{ inputs.since }} \
+            --out conventions.json \
+            --min-confidence ${{ inputs.min_confidence }}
+
+      - name: Commit and push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name  "convention-miner[bot]"
+          git config user.email "convention-miner[bot]@users.noreply.github.com"
+          git checkout -b "convention-miner/bootstrap"
+          git add conventions.json
+          git commit -m "chore: bootstrap team conventions"
+          git push origin "convention-miner/bootstrap"
+          gh pr create \
+            --title "chore: add initial conventions.json" \
+            --body "Initial conventions mined from the last ${{ inputs.since }} of PR history." \
+            --base main \
+            --head "convention-miner/bootstrap"

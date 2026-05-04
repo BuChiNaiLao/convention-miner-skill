@@ -1,0 +1,191 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2025-04-01T03:00:00Z",
+  "repo": "acme/backend",
+  "commit_range": "a1b2c3..d4e5f6",
+  "since_date": "2024-10-01",
+  "stats": {
+    "pr_comments_scanned": 12,
+    "conventions_found": 6,
+    "mean_confidence": 0.79,
+    "languages_covered": ["python"]
+  },
+  "conventions": [
+    {
+      "id": "error-handling-logger-a3f2b1",
+      "category": "error_handling",
+      "rule": "Use logger.error(exc) for all caught exceptions, never print().",
+      "rationale": "Ensures errors are captured by Datadog alerts and retain stack traces.",
+      "confidence": 0.92,
+      "applies_to": [".py"],
+      "author_count": 4,
+      "first_seen": "2024-11-03",
+      "last_seen": "2025-03-20",
+      "evidence": [
+        {
+          "pr_number": 234,
+          "comment_body": "Please use logger.error here — print() won't show up in our Datadog alerts.",
+          "author": "alice",
+          "date": "2024-11-03"
+        },
+        {
+          "pr_number": 289,
+          "comment_body": "Same logger.error issue here. Always logger.error so Datadog picks it up.",
+          "author": "bob",
+          "date": "2024-12-14"
+        },
+        {
+          "pr_number": 362,
+          "comment_body": "logger.error missing again on line 88. This is the third PR this week.",
+          "author": "alice",
+          "date": "2025-03-20"
+        }
+      ],
+      "violation_examples": [
+        "except Exception as e:\n    print(f'Error: {e}')"
+      ],
+      "compliant_examples": [
+        "except Exception as e:\n    logger.error(e)\n    raise"
+      ]
+    },
+    {
+      "id": "db-calls-in-repository-c7d3e2",
+      "category": "architecture",
+      "rule": "All database queries must live in the repository layer, not in route handlers or service methods.",
+      "rationale": "Keeps business logic testable without a live database connection.",
+      "confidence": 0.88,
+      "applies_to": [".py"],
+      "author_count": 3,
+      "first_seen": "2024-11-03",
+      "last_seen": "2025-01-08",
+      "evidence": [
+        {
+          "pr_number": 234,
+          "comment_body": "Nit: database queries should only happen inside the repository layer. Move this to UserRepository.",
+          "author": "alice",
+          "date": "2024-11-03"
+        },
+        {
+          "pr_number": 301,
+          "comment_body": "DB calls in the route handler again. Our convention is all DB access goes through the repository layer.",
+          "author": "dave",
+          "date": "2025-01-08"
+        }
+      ],
+      "violation_examples": [
+        "# In a route handler:\nuser = db.session.query(User).filter_by(id=user_id).first()"
+      ],
+      "compliant_examples": [
+        "# In UserRepository:\ndef find_by_id(self, user_id: int):\n    return self.db.session.query(User).filter_by(id=user_id).first()"
+      ]
+    },
+    {
+      "id": "no-sibling-imports-e8f4a1",
+      "category": "architecture",
+      "rule": "Never import directly from sibling modules; always import through the package index file.",
+      "rationale": "Prevents circular dependencies and makes refactoring safer.",
+      "confidence": 0.78,
+      "applies_to": [".py"],
+      "author_count": 2,
+      "first_seen": "2024-11-28",
+      "last_seen": "2025-02-18",
+      "evidence": [
+        {
+          "pr_number": 258,
+          "comment_body": "We never import directly from sibling modules — always go through the index file.",
+          "author": "bob",
+          "date": "2024-11-28"
+        },
+        {
+          "pr_number": 338,
+          "comment_body": "Sibling import again — from ..utils.helpers import format_date should go through the package index.",
+          "author": "bob",
+          "date": "2025-02-18"
+        }
+      ],
+      "violation_examples": [
+        "from ..utils.helpers import format_date",
+        "from ..notifications.email import send_email"
+      ],
+      "compliant_examples": [
+        "from ..utils import format_date"
+      ]
+    },
+    {
+      "id": "snake-case-naming-b2c8d5",
+      "category": "naming",
+      "rule": "Use snake_case for all Python variable and function names, never camelCase.",
+      "rationale": "Follows PEP 8 and keeps the codebase consistent.",
+      "confidence": 0.82,
+      "applies_to": [".py"],
+      "author_count": 1,
+      "first_seen": "2025-02-01",
+      "last_seen": "2025-02-01",
+      "evidence": [
+        {
+          "pr_number": 322,
+          "comment_body": "We use snake_case for all Python variables and functions, not camelCase. Please rename userId to user_id.",
+          "author": "carol",
+          "date": "2025-02-01"
+        }
+      ],
+      "violation_examples": [
+        "userId = request.get_json().get('userId')",
+        "def getUser(userId): ..."
+      ],
+      "compliant_examples": [
+        "user_id = request.get_json().get('user_id')"
+      ]
+    },
+    {
+      "id": "async-try-except-d9e1f3",
+      "category": "error_handling",
+      "rule": "Always wrap async service calls in try/except and log errors with logger.error.",
+      "rationale": "Unhandled async exceptions are silently swallowed; explicit handling ensures visibility.",
+      "confidence": 0.74,
+      "applies_to": [".py"],
+      "author_count": 1,
+      "first_seen": "2025-01-22",
+      "last_seen": "2025-01-22",
+      "evidence": [
+        {
+          "pr_number": 315,
+          "comment_body": "This async function doesn't have a try/except. We always wrap async service calls in try/except and log with logger.error.",
+          "author": "alice",
+          "date": "2025-01-22"
+        }
+      ],
+      "violation_examples": [
+        "async def send(user_id: int):\n    result = await email_client.send(user_id)"
+      ],
+      "compliant_examples": [
+        "async def send(user_id: int):\n    try:\n        result = await email_client.send(user_id)\n    except Exception as e:\n        logger.error(e)"
+      ]
+    },
+    {
+      "id": "public-function-docstring-f5a2c7",
+      "category": "documentation",
+      "rule": "Every public function must have a docstring, even a single-line one.",
+      "rationale": "Required for auto-generated API documentation.",
+      "confidence": 0.65,
+      "applies_to": [".py"],
+      "author_count": 1,
+      "first_seen": "2025-03-28",
+      "last_seen": "2025-03-28",
+      "evidence": [
+        {
+          "pr_number": 375,
+          "comment_body": "Our convention: every public function needs a docstring. Even a one-liner is fine. Helps with our auto-generated docs.",
+          "author": "carol",
+          "date": "2025-03-28"
+        }
+      ],
+      "violation_examples": [
+        "def calculate_rate(weight: float, destination: str) -> float:\n    base = RATES.get(destination, 5.0)"
+      ],
+      "compliant_examples": [
+        "def calculate_rate(weight: float, destination: str) -> float:\n    \"\"\"Calculate shipping rate based on weight and destination.\"\"\"\n    base = RATES.get(destination, 5.0)"
+      ]
+    }
+  ]
+}
